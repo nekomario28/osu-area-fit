@@ -100,6 +100,19 @@
   .replay-list .meta { color: var(--muted); flex-shrink: 0; }
   .replay-list .ok { color: var(--mint); }
   .replay-list .err { color: var(--pink); }
+  details.paths {
+    margin-top: 10px; font-size: 11.5px; color: var(--muted);
+  }
+  details.paths summary {
+    cursor: pointer; user-select: none; color: #a79fb8;
+  }
+  details.paths .path-box {
+    margin-top: 6px; padding: 8px 10px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 5px;
+    font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px;
+    line-height: 1.55; color: #cfc9db; word-break: break-all;
+  }
+  details.paths .path-box span { color: var(--muted); }
   canvas {
     width: 100%; height: auto; border-radius: 6px;
     border: 1px solid var(--border); display: block; background: var(--bg);
@@ -139,13 +152,24 @@
         <button id="btnClear" class="sm">Clear</button>
       </div>
       <div class="drop" id="dropZone">
-        <strong>Drop .osr replay(s) here</strong>
-        <p>Beatmaps (.osu) are fetched automatically via mirror.<br />Optional: drop local .osu for unranked maps.</p>
+        <strong>Drop 3–8 .osr replays here</strong>
+        <p>Multiple jump maps give a much tighter 95% CI.<br />Beatmaps (.osu) auto-fetch by MD5; drop local .osu for unranked maps.</p>
       </div>
       <div class="btn-row">
         <button id="btnFiles">Pick .osr Files</button>
         <button id="btnFolder">Pick osu!lazer/files</button>
       </div>
+      <details class="paths">
+        <summary>Where are my .osr replays?</summary>
+        <div class="path-box">
+          <span>osu!stable (or F2 on results):</span><br />
+          %localappdata%\osu!\Replays<br />
+          <span>osu!lazer (Export, or pick files/):</span><br />
+          Win: %appdata%\osu\files<br />
+          Linux: ~/.local/share/osu/files<br />
+          macOS: ~/Library/Application Support/osu/files
+        </div>
+      </details>
       <input id="fileInput" type="file" multiple hidden />
       <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
       <div class="status" id="status">Ready.</div>
@@ -720,7 +744,8 @@
     cachedFit = fitSamples(samples, matched);
     setBadge("your replays");
     renderFromCachedFit();
-    setStatus(`Analyzed ${matched} replay(s), ${samples.length} snap-jumps (${totalMiss} aim-misses).`);
+    const tip = (matched < 3 || samples.length < 300) ? "\nTip: drop 3–8 replays across different maps to narrow the 95% CI." : "";
+    setStatus(`Analyzed ${matched} replay(s), ${samples.length} snap-jumps (${totalMiss} aim-misses).${tip}`);
   }
 
   function loadSample() {
