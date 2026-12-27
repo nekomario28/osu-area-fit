@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>osu-area-fit</title>
+<style>
+  :root {
+    --bg: #141218;
+    --surface: #1b1822;
+    --surface-2: #221e2b;
+    --border: #322c3d;
+    --text: #f4f2f7;
+    --muted: #8a8299;
+    --pink: #ff66aa;
+    --pink-dim: rgba(255, 102, 170, 0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Torus", "Inter", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 28px 18px 56px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 14px; padding-bottom: 16px; margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo-ring {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 3px solid var(--pink);
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 0; }
+  .grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .panel h2 {
+    margin: 0; font-size: 11.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+  }
+  .badge {
+    font-size: 11px; font-family: ui-monospace, "JetBrains Mono", monospace;
+    color: var(--muted);
+  }
+  .drop {
+    border: 1.5px dashed #473f57; border-radius: 6px; padding: 18px 12px;
+    text-align: center; cursor: pointer; background: var(--surface-2);
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .drop.over, .drop:hover { border-color: var(--pink); background: var(--pink-dim); }
+  .drop strong { font-size: 13px; display: block; }
+  .drop p { margin: 5px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    padding: 7px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; transition: border-color 0.12s;
+  }
+  button:hover { border-color: var(--pink); }
+  button.primary { background: var(--pink); border-color: var(--pink); color: #141218; font-weight: 700; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+  input {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 9px; border-radius: 5px; font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 13px;
+  }
+  input:focus { outline: none; border-color: var(--pink); }
+  .status {
+    margin-top: 12px; font-size: 12px; color: var(--muted);
+    font-family: ui-monospace, "JetBrains Mono", monospace; min-height: 18px;
+    white-space: pre-wrap; line-height: 1.45;
+  }
+  canvas {
+    width: 100%; height: auto; border-radius: 6px;
+    border: 1px solid var(--border); display: block; background: var(--bg);
+  }
+  .hint {
+    margin: 10px 0 0; font-size: 11.5px; color: var(--muted);
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+  }
+  pre {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; font-size: 12px; color: #d8d3e3; overflow-x: auto; margin: 12px 0 0;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo-ring" aria-hidden="true"></div>
+      <div>
+        <h1>osu-area-fit</h1>
+        <p class="sub">Unconstrained tablet area, rotation &amp; offset solver from .osr + .osu replays (100% local)</p>
+      </div>
+    </div>
+    <div class="btn-row" style="margin:0">
+      <button id="btnSample">Sample</button>
+      <button id="btnCopyOTD">Copy OTD JSON</button>
+      <button id="btnDownload" class="primary">Download PNG</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>1. Replays &amp; Beatmaps</h2>
+        <button id="btnClear" style="padding:3px 8px;font-size:11px">Clear</button>
+      </div>
+      <div class="drop" id="dropZone">
+        <strong>Drop .osr + .osu (+ OTD settings.json)</strong>
+        <p>You can drop files in batches — nothing leaves your browser.</p>
+      </div>
+      <div class="btn-row">
+        <button id="btnFiles">Pick Files</button>
+        <button id="btnFolder">Pick osu!lazer/files</button>
+      </div>
+      <input id="fileInput" type="file" multiple hidden />
+      <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
+
+      <div class="panel-head" style="margin-top:20px">
+        <h2>2. Current Area</h2>
+        <span class="badge">live update</span>
+      </div>
+      <div class="fields">
+        <label>Width (mm)<input id="inW" type="number" step="0.01" value="60.00" /></label>
+        <label>Height (mm)<input id="inH" type="number" step="0.01" value="33.75" /></label>
+        <label>Rotation (°)<input id="inRot" type="number" step="1" value="0" /></label>
+        <label>Monitor<input id="inScreen" type="text" value="1920x1080" /></label>
+        <label>X Offset (mm)<input id="inX" type="number" step="0.01" value="0.00" /></label>
+        <label>Y Offset (mm)<input id="inY" type="number" step="0.01" value="0.00" /></label>
+      </div>
+      <div class="status" id="status">Ready.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Report Card</h2>
+        <span class="badge" id="modeBadge">sample data</span>
+      </div>
+      <canvas id="cardCanvas" width="1080" height="560"></canvas>
+      <p class="hint">Arrows show mean settling drift per quadrant (×18). Green = overshoot (+px), Pink = undershoot (-px).</p>
+      <pre id="otdOut"></pre>
+    </div>
+  </div>
+</div>
+
+<script src="lzma.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  const SKIP_EXT = /\.(png|jpe?g|webp|gif|mp3|ogg|wav|mp4|avi|flv|osb|db|ini|dll|exe|so|bin|txt|log)$/i;
+
+  function md5(bytes) {
+    const r = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+    const k = new Uint32Array(64);
+    for (let i = 0; i < 64; i++) k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+    const len = bytes.length, padLen = (((len + 8) >>> 6) + 1) << 6;
+    const buf = new Uint8Array(padLen); buf.set(bytes); buf[len] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(padLen - 8, (len * 8) >>> 0, true);
+    dv.setUint32(padLen - 4, Math.floor((len * 8) / 0x100000000) >>> 0, true);
+    let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476;
+    const w = new Uint32Array(16);
+    for (let o = 0; o < padLen; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4, true);
+      let a = h0, b = h1, c = h2, d = h3;
+      for (let i = 0; i < 64; i++) {
+        let f, g;
+        if (i < 16) { f = (b & c) | (~b & d); g = i; }
+        else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) & 15; }
+        else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) & 15; }
+        else { f = c ^ (b | ~d); g = (7 * i) & 15; }
+        const tmp = d; d = c; c = b;
+        const x = (a + f + k[i] + w[g]) >>> 0;
+        b = (b + ((x << r[i]) | (x >>> (32 - r[i])))) >>> 0;
+        a = tmp;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    }
+    const hex = (n) => [0,8,16,24].map(s => ((n >>> s) & 255).toString(16).padStart(2, "0")).join("");
+    return hex(h0) + hex(h1) + hex(h2) + hex(h3);
+  }
+
+  function polarDecompose(a, b, c, d) {
+    const theta = Math.atan2(c - b, a + d);
+    const ct = Math.cos(theta), st = Math.sin(theta);
+    return { sx: ct * a + st * c, sy: -st * b + ct * d, rotDeg: theta * 180 / Math.PI };
+  }
+
+  function bootstrapPolar(samples, nBoot = 1000) {
+    const n = samples.length;
+    if (n < 10) return { n, sx: 1, sy: 1, rotDeg: 0, sxCI: [1,1], syCI: [1,1], rotCI: [0,0] };
+    const fitOnce = (idxs) => {
+      let sxx=0, sxy=0, syy=0, tx0=0, ty0=0, tx1=0, ty1=0;
+      for (let i = 0; i < idxs.length; i++) {
+        const s = samples[idxs[i]], x0 = s.dpx, x1 = s.dpy, y0 = s.exSet, y1 = s.eySet;
+        sxx += x0*x0; sxy += x0*x1; syy += x1*x1;
+        tx0 += x0*y0; ty0 += x1*y0; tx1 += x0*y1; ty1 += x1*y1;
+      }
+      const det = sxx*syy - sxy*sxy;
+      if (Math.abs(det) < 1e-12) return null;
+      const inv = 1 / det, ixx = syy*inv, ixy = -sxy*inv, iyy = sxx*inv;
+      return polarDecompose(1 + ixx*tx0 + ixy*ty0, ixy*tx0 + iyy*ty0, ixx*tx1 + ixy*ty1, 1 + ixy*tx1 + iyy*ty1);
+    };
+    const pt = fitOnce(Array.from({ length: n }, (_, i) => i)) || { sx: 1, sy: 1, rotDeg: 0 };
+    const bsx = [], bsy = [], bth = [];
+    let seed = 42;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+    const bootIdx = new Int32Array(n);
+    for (let b = 0; b < nBoot; b++) {
+      for (let i = 0; i < n; i++) bootIdx[i] = Math.floor(rand() * n);
+      const r = fitOnce(bootIdx);
+      if (r) { bsx.push(r.sx); bsy.push(r.sy); bth.push(r.rotDeg); }
+    }
+    bsx.sort((a,b)=>a-b); bsy.sort((a,b)=>a-b); bth.sort((a,b)=>a-b);
+    const pct = (arr, p) => arr[Math.max(0, Math.min(arr.length - 1, Math.round(p * (arr.length - 1))))] || 0;
+    return {
+      n, sx: pt.sx, sy: pt.sy, rotDeg: pt.rotDeg,
+      sxCI: [pct(bsx, 0.025), pct(bsx, 0.975)],
+      syCI: [pct(bsy, 0.025), pct(bsy, 0.975)],
+      rotCI: [pct(bth, 0.025), pct(bth, 0.975)],
+    };
+  }
+
+  function parseOSR(u8) {
+    if (u8.length < 60 || u8[0] !== 0) return null;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let pos = 5;
+    const readStr = () => {
+      const b = u8[pos++]; if (b === 0) return "";
+      let len = 0, shift = 0;
+      while (true) { const x = u8[pos++]; len |= (x & 0x7f) << shift; if (!(x & 0x80)) break; shift += 7; }
+      const s = new TextDecoder().decode(u8.subarray(pos, pos + len)); pos += len; return s;
+    };
+    const bmMd5 = readStr().toLowerCase(), player = readStr(); readStr();
+    pos += 19;
+    const mods = dv.getUint32(pos, true); pos += 4;
+    readStr(); pos += 8;
+    const lzLen = dv.getUint32(pos, true); pos += 4;
+    if (!lzLen || pos + lzLen > u8.length) return null;
+    const raw = new TextDecoder("ascii").decode(decompressLZMA(u8.subarray(pos, pos + lzLen)));
+    const frames = []; let t = 0;
+    for (const tok of raw.split(",")) {
+      if (!tok) continue;
+      const p = tok.split("|"); if (p.length !== 4) continue;
+      const w = parseInt(p[0], 10); if (w === -12345) continue;
+      t += w; frames.push([t, parseFloat(p[1]), parseFloat(p[2]), parseInt(p[3], 10)]);
+    }
+    return frames.length >= 20 ? { bmMd5, player, mods, frames } : null;
+  }
+
+  function parseOSU(text) {
+    let cs = 5, od = 5, sec = ""; const objs = [];
+    for (const rawLine of text.split(/\r?\n/)) {
+      const s = rawLine.trim(); if (!s || s.startsWith("//")) continue;
+      if (s.startsWith("[") && s.endsWith("]")) { sec = s.slice(1, -1); continue; }
+      if (sec === "Difficulty" && s.includes(":")) {
+        const [k, v] = s.split(":");
+        if (k === "CircleSize") cs = parseFloat(v); else if (k === "OverallDifficulty") od = parseFloat(v);
+      } else if (sec === "HitObjects") {
+        const p = s.split(",");
+        if (p.length >= 4) {
+          const tf = parseInt(p[3], 10);
+          if (tf & 8) continue;
+          objs.push([parseInt(p[2], 10), parseFloat(p[0]), parseFloat(p[1]), (tf & 2) ? "slider" : "circle"]);
+        }
+      }
+    }
+    return { cs, od, objs };
+  }
+
+  function findFrameIndex(frames, targetT) {
+    let lo = 0, hi = frames.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (frames[mid][0] < targetT) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  function extractSettlingPoint(frames, speeds, fi, pt, ox, oy, radius, halfWinMs = 45, maxRMult = 1.35) {
+    const n = frames.length;
+    let lo = fi, hi = fi;
+    while (lo > 0 && frames[lo][0] > pt - halfWinMs) lo--;
+    while (hi < n - 1 && frames[hi][0] < pt + halfWinMs) hi++;
+    let bestS = 1e18, sx = frames[fi][1], sy = frames[fi][2];
+    for (let i = lo; i <= hi; i++) {
+      const [ft, fx, fy] = frames[i];
+      if (Math.hypot(fx - ox, fy - oy) > radius * maxRMult) continue;
+      const sc = speeds[i] + 0.001 * Math.abs(ft - pt);
+      if (sc < bestS) { bestS = sc; sx = fx; sy = fy; }
+    }
+    return [sx, sy];
+  }
+
+  function extractSamples(bm, rep, minJumpPx = 60, minDtMs = 130) {
+    const hr = Boolean(rep.mods & 16), ez = Boolean(rep.mods & 2);
+    const cs = hr ? Math.min(10, bm.cs * 1.3) : (ez ? bm.cs * 0.5 : bm.cs);
+    const od = hr ? Math.min(10, bm.od * 1.4) : (ez ? bm.od * 0.5 : bm.od);
+    const radius = 54.4 - 4.48 * cs, w50 = 200 - 10 * od;
+    const frames = rep.frames, n = frames.length;
+    const lastFrameT = frames[n - 1][0];
+    const rawV = new Float32Array(n), speeds = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      const dt = frames[i1][0] - frames[i0][0];
+      rawV[i] = dt > 0 ? Math.hypot(frames[i1][1] - frames[i0][1], frames[i1][2] - frames[i0][2]) / dt : 0;
+    }
+    for (let i = 0; i < n; i++) {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      let s = 0; for (let j = i0; j <= i1; j++) s += rawV[j];
+      speeds[i] = s / (i1 - i0 + 1);
+    }
+    const presses = []; let prevK = 0;
+    for (let fi = 0; fi < n; fi++) {
+      const cur = frames[fi][3] & 3, np = cur & (~prevK);
+      if (np & 1) presses.push([fi, frames[fi][0], frames[fi][1], frames[fi][2]]);
+      if (np & 2) presses.push([fi, frames[fi][0], frames[fi][1], frames[fi][2]]);
+      prevK = cur;
+    }
+    const used = new Set(), hits = new Map();
+    let missIncluded = 0;
+    for (let idx = 0; idx < bm.objs.length; idx++) {
+      const [ot, ox, oyRaw, otype] = bm.objs[idx];
+      if (ot > lastFrameT) break;
+      const oy = hr ? 384 - oyRaw : oyRaw;
+      let matched = false;
+      for (let pi = 0; pi < presses.length; pi++) {
+        if (used.has(pi)) continue;
+        const [fi, pt, px, py] = presses[pi];
+        if (pt < ot - w50) continue;
+        if (pt > ot + w50) break;
+        if (Math.hypot(px - ox, py - oy) <= radius + 0.5) {
+          used.add(pi);
+          const [sx, sy] = extractSettlingPoint(frames, speeds, fi, pt, ox, oy, radius, 45, 1.35);
+          hits.set(idx, { ot, ox, oy, otype, sx, sy });
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        const fi = findFrameIndex(frames, ot);
+        let lo = fi, hi = fi;
+        while (lo > 0 && frames[lo][0] > ot - 65) lo--;
+        while (hi < n - 1 && frames[hi][0] < ot + 65) hi++;
+        let bestI = fi, bestD = 1e18;
+        for (let i = lo; i <= hi; i++) {
+          const d = Math.hypot(frames[i][1] - ox, frames[i][2] - oy);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        if (bestD <= 2.5 * radius) {
+          const [tc] = frames[bestI];
+          const [sx, sy] = extractSettlingPoint(frames, speeds, bestI, tc, ox, oy, radius, 35, 2.5);
+          hits.set(idx, { ot, ox, oy, otype, sx, sy });
+          missIncluded++;
+        }
+      }
+    }
+    const samples = [];
+    for (const [idx, h] of hits.entries()) {
+      const p = hits.get(idx - 1);
+      if (!p || h.otype !== "circle") continue;
+      const dtObj = h.ot - p.ot;
+      const dpx = h.ox - p.ox, dpy = h.oy - p.oy, jd = Math.hypot(dpx, dpy);
+      if (jd < minJumpPx || dtObj < minDtMs || dtObj > 650) continue;
+      const ux = dpx / jd, uy = dpy / jd;
+      const exSet = h.sx - h.ox, eySet = h.sy - h.oy;
+      samples.push({ ox: h.ox, oy: h.oy, dpx, dpy, exSet, eySet, projSet: exSet*ux + eySet*uy });
+    }
+    return { samples, missIncluded };
+  }
+
+  // Cumulative session state so users can drop .osr and .osu separately
+  let storedOsrs = new Map(); // key: name+size+mtime -> { file, md5, mtime }
+  let storedOsus = new Map(); // key: md5 -> text
+  let cachedFit = null;
+
+  function fitSamples(samples, replayCount) {
+    const mean = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0;
+    const fitSettle = bootstrapPolar(samples, 1000);
+    const quads = {};
+    for (const [qn, fn] of [
+      ["Top-Left", s => s.ox < 256 && s.oy < 192],
+      ["Top-Right", s => s.ox >= 256 && s.oy < 192],
+      ["Bottom-Left", s => s.ox < 256 && s.oy >= 192],
+      ["Bottom-Right", s => s.ox >= 256 && s.oy >= 192],
+    ]) {
+      const sub = samples.filter(fn);
+      quads[qn] = {
+        n: sub.length,
+        mean_ex: mean(sub.map(s => s.exSet)),
+        mean_ey: mean(sub.map(s => s.eySet)),
+        proj: mean(sub.map(s => s.projSet)),
+      };
+    }
+    return {
+      replayCount, fitSettle, quads,
+      biasXpx: mean(samples.map(s => s.exSet)),
+      biasYpx: mean(samples.map(s => s.eySet)),
+    };
+  }
+
+  function renderFromCachedFit() {
+    if (!cachedFit) return;
+    const w = parseFloat(document.getElementById("inW").value) || 60;
+    const h = parseFloat(document.getElementById("inH").value) || 33.75;
+    const rot = parseFloat(document.getElementById("inRot").value) || 0;
+    const xOff = parseFloat(document.getElementById("inX").value) || 0;
+    const yOff = parseFloat(document.getElementById("inY").value) || 0;
+    const scParts = (document.getElementById("inScreen").value || "1920x1080").split("x");
+    const sw = parseInt(scParts[0], 10) || 1920, sh = parseInt(scParts[1], 10) || 1080;
+
+    const { replayCount, fitSettle, quads, biasXpx, biasYpx } = cachedFit;
+    const monAsp = sw / sh, pfH = h * 0.8, pfW = w * (0.8 * (4/3) / monAsp);
+    const biasXmm = biasXpx * (pfW / 512), biasYmm = biasYpx * (pfH / 384);
+    const rad = rot * Math.PI / 180;
+    const recXOff = xOff + (biasXmm * Math.cos(rad) - biasYmm * Math.sin(rad));
+    const recYOff = yOff + (biasXmm * Math.sin(rad) + biasYmm * Math.cos(rad));
+    const recW = w * fitSettle.sx, recH = h * fitSettle.sy;
+    const recRot = ((rot + fitSettle.rotDeg) % 360 + 360) % 360;
+    const recRotInt = ((Math.round(recRot) % 360) + 360) % 360;
+
+    drawCard({
+      replayCount, fitSettle, quads,
+      cur: { w, h, rot, xOff, yOff },
+      rec: { w: recW, h: recH, rot: recRot, rotInt: recRotInt, xOff: recXOff, yOff: recYOff },
+    });
+  }
+
+  function drawCard(res) {
+    const cv = document.getElementById("cardCanvas");
+    const ctx = cv.getContext("2d");
+    const sgn = (v, d=2) => (v >= 0 ? "+" : "") + v.toFixed(d);
+
+    ctx.fillStyle = "#141218";
+    ctx.fillRect(0, 0, 1080, 560);
+
+    // Header
+    ctx.strokeStyle = "#ff66aa"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(68, 54, 10, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.fillStyle = "#f4f2f7"; ctx.font = "700 20px Torus, Inter, system-ui, sans-serif";
+    ctx.fillText("osu-area-fit", 90, 61);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#8a8299"; ctx.font = "13px ui-monospace, monospace";
+    ctx.fillText(`${res.replayCount} replays · N=${res.fitSettle.n}`, 1024, 60);
+    ctx.textAlign = "left";
+
+    // Playfield
+    const pfX = 56, pfY = 108, pfW = 512, pfH = 384;
+    ctx.strokeStyle = "#23202a"; ctx.lineWidth = 1;
+    for (let gx = 128; gx < 512; gx += 128) {
+      ctx.beginPath(); ctx.moveTo(pfX + gx, pfY); ctx.lineTo(pfX + gx, pfY + pfH); ctx.stroke();
+    }
+    for (let gy = 96; gy < 384; gy += 96) {
+      ctx.beginPath(); ctx.moveTo(pfX, pfY + gy); ctx.lineTo(pfX + pfW, pfY + gy); ctx.stroke();
+    }
+    ctx.strokeStyle = "#322c3d"; ctx.lineWidth = 1;
+    ctx.strokeRect(pfX, pfY, pfW, pfH);
+    ctx.beginPath();
+    ctx.moveTo(pfX + 256, pfY); ctx.lineTo(pfX + 256, pfY + pfH);
+    ctx.moveTo(pfX, pfY + 192); ctx.lineTo(pfX + pfW, pfY + 192);
+    ctx.stroke();
+
+    const qCenters = [
+      ["Top-Left", pfX + 128, pfY + 96],
+      ["Top-Right", pfX + 384, pfY + 96],
+      ["Bottom-Left", pfX + 128, pfY + 288],
+      ["Bottom-Right", pfX + 384, pfY + 288],
+    ];
+    for (const [qn, cx, cy] of qCenters) {
+      const q = res.quads[qn]; if (!q) continue;
+      const col = q.proj < -0.5 ? "#ff66aa" : (q.proj > 0.5 ? "#66e6a3" : "#e5e1eb");
+      ctx.fillStyle = "#1c1824";
+      ctx.strokeStyle = "rgba(244,242,247,0.32)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#9890a6"; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+
+      const ex = cx + q.mean_ex * 18, ey = cy + q.mean_ey * 18;
+      const ang = Math.atan2(ey - cy, ex - cx);
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex - 6*Math.cos(ang), ey - 6*Math.sin(ang)); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex - 9*Math.cos(ang - 0.45), ey - 9*Math.sin(ang - 0.45));
+      ctx.lineTo(ex - 9*Math.cos(ang + 0.45), ey - 9*Math.sin(ang + 0.45));
+      ctx.closePath(); ctx.fill();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = col; ctx.font = "12px ui-monospace, monospace";
+      ctx.fillText(`${sgn(q.proj)}px`, cx, cy + 44);
+      ctx.textAlign = "left";
+    }
+
+    // Right: 4 essential values
+    const dw = res.rec.w - res.cur.w, dh = res.rec.h - res.cur.h, fs = res.fitSettle;
+    ctx.fillStyle = "#8a8299"; ctx.font = "13px Torus, Inter, system-ui, sans-serif";
+    ctx.fillText("Width", 630, 160);
+    ctx.fillStyle = "#ffffff"; ctx.font = "700 28px ui-monospace, monospace";
+    ctx.fillText(res.rec.w.toFixed(2), 630, 196);
+    ctx.fillStyle = "#8a8299"; ctx.font = "14px ui-monospace, monospace";
+    ctx.fillText(`mm (rec ${sgn(dw)})`, 726, 196);
+
+    ctx.fillStyle = "#8a8299"; ctx.font = "13px Torus, Inter, system-ui, sans-serif";
+    ctx.fillText("Height", 630, 246);
+    ctx.fillStyle = "#ffffff"; ctx.font = "700 28px ui-monospace, monospace";
+    ctx.fillText(res.rec.h.toFixed(2), 630, 282);
+    ctx.fillStyle = "#8a8299"; ctx.font = "14px ui-monospace, monospace";
+    ctx.fillText(`mm (rec ${sgn(dh)})`, 726, 282);
+
+    ctx.fillStyle = "#8a8299"; ctx.font = "13px Torus, Inter, system-ui, sans-serif";
+    ctx.fillText("Rotation", 630, 332);
+    ctx.fillStyle = "#ffffff"; ctx.font = "700 28px ui-monospace, monospace";
+    ctx.fillText(`${res.rec.rotInt}°`, 630, 368);
+    ctx.fillStyle = "#8a8299"; ctx.font = "14px ui-monospace, monospace";
+    ctx.fillText(`(rec ${sgn(fs.rotDeg)}°)`, 714, 368);
+
+    ctx.fillStyle = "#8a8299"; ctx.font = "13px Torus, Inter, system-ui, sans-serif";
+    ctx.fillText("Offset", 630, 418);
+    ctx.fillStyle = "#e5e1eb"; ctx.font = "20px ui-monospace, monospace";
+    ctx.fillText(`${res.rec.xOff.toFixed(2)}, ${res.rec.yOff.toFixed(2)} mm`, 630, 450);
+
+    ctx.strokeStyle = "#23202a"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(630, 472); ctx.lineTo(1024, 472); ctx.stroke();
+    ctx.fillStyle = "#6c647a"; ctx.font = "12px ui-monospace, monospace";
+    ctx.fillText(`sx ${fs.sx.toFixed(4)} [${fs.sxCI[0].toFixed(4)}, ${fs.sxCI[1].toFixed(4)}]`, 630, 494);
+    ctx.fillText(`sy ${fs.sy.toFixed(4)} [${fs.syCI[0].toFixed(4)}, ${fs.syCI[1].toFixed(4)}]`, 630, 514);
+
+    document.getElementById("otdOut").textContent = JSON.stringify({
+      Tablet: {
+        Width: +res.rec.w.toFixed(2), Height: +res.rec.h.toFixed(2),
+        Position: { X: +res.rec.xOff.toFixed(2), Y: +res.rec.yOff.toFixed(2) },
+        Rotation: +res.rec.rot.toFixed(2),
+      },
+    }, null, 2);
+  }
+
+  const setStatus = (m) => { document.getElementById("status").textContent = m; };
+  const setBadge = (m) => { document.getElementById("modeBadge").textContent = m; };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList);
+    setStatus(`Scanning ${files.length} file(s)...`);
+    const osuCandidates = [];
+    const td = new TextDecoder("ascii");
+
+    // Pass 1: find .osr replays & OTD settings.json first (skip media extensions)
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (i % 500 === 0 && i > 0) { setStatus(`Scanning headers (${i}/${files.length})...`); await tick(); }
+      if (f.name.endsWith("settings.json")) {
+        try {
+          const t = JSON.parse(await f.text())?.Profiles?.[0]?.AbsoluteModeSettings?.Tablet;
+          if (t?.Width && t?.Height) {
+            document.getElementById("inW").value = t.Width;
+            document.getElementById("inH").value = t.Height;
+            document.getElementById("inRot").value = t.Rotation || 0;
+            if (t.Position) { document.getElementById("inX").value = t.Position.X || 0; document.getElementById("inY").value = t.Position.Y || 0; }
+          }
+        } catch {}
+        continue;
+      }
+      if (f.size < 400 || f.size > 2_000_000 || SKIP_EXT.test(f.name)) continue;
+      const head = new Uint8Array(await f.slice(0, 44).arrayBuffer());
+      if (head.length >= 40 && head[0] === 0 && head[5] === 0x0b && head[6] === 32) {
+        const bmMd5 = td.decode(head.subarray(7, 39)).toLowerCase();
+        storedOsrs.set(`${f.name}:${f.size}:${f.lastModified}`, { file: f, md5: bmMd5, mtime: f.lastModified });
+      } else if (head.length >= 15 && td.decode(head.subarray(0, 15)) === "osu file format") {
+        osuCandidates.push(f);
+      }
+    }
+
+    // Select up to 12 most recent replays & only hash .osu files needed to match them
+    const sortedOsrs = Array.from(storedOsrs.values()).sort((a, b) => b.mtime - a.mtime).slice(0, 12);
+    const needed = new Set(sortedOsrs.map(o => o.md5).filter(m => !storedOsus.has(m)));
+
+    for (let i = 0; i < osuCandidates.length; i++) {
+      if (needed.size === 0 && sortedOsrs.length > 0) break;
+      if (i % 200 === 0 && i > 0) { setStatus(`Matching beatmaps (${i}/${osuCandidates.length})...`); await tick(); }
+      const u8 = new Uint8Array(await osuCandidates[i].arrayBuffer());
+      const h = md5(u8);
+      if (sortedOsrs.length === 0 || needed.has(h)) {
+        storedOsus.set(h, new TextDecoder().decode(u8));
+        needed.delete(h);
+      }
+    }
+
+    const samples = []; let matched = 0, totalMiss = 0;
+    for (const o of sortedOsrs) {
+      const osuTxt = storedOsus.get(o.md5);
+      if (!osuTxt) continue;
+      const rep = parseOSR(new Uint8Array(await o.file.arrayBuffer()));
+      if (!rep) continue;
+      const { samples: s, missIncluded } = extractSamples(parseOSU(osuTxt), rep);
+      if (s.length >= 20) { samples.push(...s); matched++; totalMiss += missIncluded; }
+    }
+
+    if (samples.length < 30) {
+      setStatus(`Loaded ${storedOsrs.size} .osr / ${storedOsus.size} .osu — need matching .osr + .osu pairs (${samples.length} jumps so far).`);
+      return;
+    }
+    cachedFit = fitSamples(samples, matched);
+    setBadge("your replays");
+    renderFromCachedFit();
+    setStatus(`Matched ${matched} replay(s), ${samples.length} snap-jumps (${totalMiss} aim-misses included).`);
+  }
+
+  function loadSample() {
+    let seed = 1337;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+    const randn = () => Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(2 * Math.PI * rand());
+    const samples = [], ang = -0.12 * Math.PI / 180;
+    for (let i = 0; i < 1500; i++) {
+      const ox = 40 + rand() * 432, oy = 30 + rand() * 324, px = 40 + rand() * 432, py = 30 + rand() * 324;
+      const dpx = ox - px, dpy = oy - py, jd = Math.hypot(dpx, dpy); if (jd < 60) continue;
+      const ux = dpx / jd, uy = dpy / jd;
+      const rx = dpx * Math.cos(ang) - dpy * Math.sin(ang), ry = dpx * Math.sin(ang) + dpy * Math.cos(ang);
+      const exSet = (1.0097 * rx - dpx) + randn() * 11.8, eySet = (0.9953 * ry - dpy) + randn() * 11.1;
+      samples.push({ ox, oy, dpx, dpy, exSet, eySet, projSet: exSet*ux + eySet*uy });
+    }
+    cachedFit = fitSamples(samples, 8);
+    setBadge("sample data");
+    renderFromCachedFit();
+    setStatus(`Sample loaded (8 replays, N=${samples.length}). Drop .osr + .osu to analyze yours.`);
+  }
+
+  const dz = document.getElementById("dropZone");
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+  dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("over"); handleFiles(e.dataTransfer.files); });
+  dz.addEventListener("click", () => document.getElementById("fileInput").click());
+  document.getElementById("btnFiles").onclick = () => document.getElementById("fileInput").click();
+  document.getElementById("btnFolder").onclick = () => document.getElementById("folderInput").click();
+  document.getElementById("fileInput").onchange = e => { handleFiles(e.target.files); e.target.value = ""; };
+  document.getElementById("folderInput").onchange = e => { handleFiles(e.target.files); e.target.value = ""; };
+  document.getElementById("btnSample").onclick = loadSample;
+  document.getElementById("btnClear").onclick = () => {
+    storedOsrs.clear(); storedOsus.clear();
+    setStatus("Cleared loaded files.");
+  };
+  for (const id of ["inW", "inH", "inRot", "inScreen", "inX", "inY"]) {
+    document.getElementById(id).addEventListener("input", renderFromCachedFit);
+  }
+  document.getElementById("btnDownload").onclick = () => {
+    const a = document.createElement("a"); a.download = "osu-area-fit-card.png";
+    a.href = document.getElementById("cardCanvas").toDataURL("image/png"); a.click();
+  };
+  document.getElementById("btnCopyOTD").onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById("otdOut").textContent);
+    setStatus("Copied OTD JSON.");
+  };
+  loadSample();
+})();
+</script>
+</body>
+</html>
