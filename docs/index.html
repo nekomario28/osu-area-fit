@@ -15,6 +15,7 @@
     --pink: #ff66aa;
     --pink-dim: rgba(255, 102, 170, 0.12);
     --mint: #66e6a3;
+    --warn: #ffcc44;
   }
   * { box-sizing: border-box; }
   body {
@@ -38,7 +39,7 @@
   }
   h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
   .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 0; }
-  .grid { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
+  .grid { display: grid; grid-template-columns: 336px 1fr; gap: 18px; align-items: start; }
   @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
   .panel {
     background: var(--surface);
@@ -48,7 +49,7 @@
   }
   .panel-head {
     display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: 12px; gap: 8px;
   }
   .panel h2 {
     margin: 0; font-size: 11.5px; font-weight: 700;
@@ -59,7 +60,7 @@
     color: var(--muted);
   }
   .drop {
-    border: 1.5px dashed #473f57; border-radius: 6px; padding: 20px 14px;
+    border: 1.5px dashed #473f57; border-radius: 6px; padding: 18px 14px;
     text-align: center; cursor: pointer; background: var(--surface-2);
     transition: border-color 0.12s, background 0.12s;
   }
@@ -75,6 +76,7 @@
   button:hover { border-color: var(--pink); }
   button.primary { background: var(--pink); border-color: var(--pink); color: #141218; font-weight: 700; }
   button.sm { padding: 3px 8px; font-size: 11px; }
+  button.tab-on { border-color: var(--pink); color: #ffffff; }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
   input {
@@ -89,16 +91,20 @@
   }
   .replay-list {
     margin: 10px 0 0; padding: 0; list-style: none;
-    max-height: 170px; overflow-y: auto;
+    max-height: 185px; overflow-y: auto;
     font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px;
   }
   .replay-list li {
-    display: flex; justify-content: space-between; gap: 8px;
-    padding: 5px 0; border-top: 1px solid #25212f; color: #cfc9db;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 4px; border-top: 1px solid #25212f; color: #cfc9db;
+    cursor: pointer; border-radius: 4px;
   }
+  .replay-list li:hover { background: var(--surface-2); }
+  .replay-list li.off { opacity: 0.42; text-decoration: line-through; }
   .replay-list .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .replay-list .meta { color: var(--muted); flex-shrink: 0; }
   .replay-list .ok { color: var(--mint); }
+  .replay-list .warn { color: var(--warn); }
   .replay-list .err { color: var(--pink); }
   details.paths {
     margin-top: 10px; font-size: 11.5px; color: var(--muted);
@@ -121,9 +127,14 @@
     margin: 10px 0 0; font-size: 11.5px; color: var(--muted);
     font-family: ui-monospace, "JetBrains Mono", monospace;
   }
+  .out-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 14px; gap: 8px;
+  }
+  .out-tabs { display: flex; gap: 6px; }
   pre {
     background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
-    padding: 12px; font-size: 12px; color: #d8d3e3; overflow-x: auto; margin: 12px 0 0;
+    padding: 12px; font-size: 12px; color: #d8d3e3; overflow-x: auto; margin: 8px 0 0;
     font-family: ui-monospace, "JetBrains Mono", monospace;
   }
 </style>
@@ -135,12 +146,12 @@
       <div class="logo-ring" aria-hidden="true"></div>
       <div>
         <h1>osu-area-fit</h1>
-        <p class="sub">Drop .osr replays — beatmaps auto-fetched by MD5, replays stay in your browser</p>
+        <p class="sub">Drop .osr replays — beatmaps auto-fetched by MD5, outlier-resistant Huber+Tukey solver</p>
       </div>
     </div>
     <div class="btn-row" style="margin:0">
       <button id="btnSample">Sample</button>
-      <button id="btnCopyOTD">Copy OTD JSON</button>
+      <button id="btnCopyImg">Copy PNG</button>
       <button id="btnDownload" class="primary">Download PNG</button>
     </div>
   </header>
@@ -196,8 +207,15 @@
         <span class="badge" id="modeBadge">sample data</span>
       </div>
       <canvas id="cardCanvas" width="1080" height="560"></canvas>
-      <p class="hint">Arrows show mean settling drift per quadrant (×18). Green = overshoot (+px), Pink = undershoot (-px).</p>
-      <pre id="otdOut"></pre>
+      <p class="hint">Arrows show trimmed mean settling drift per quadrant (×18). Green = overshoot (+px), Pink = undershoot (-px).</p>
+      <div class="out-bar">
+        <div class="out-tabs">
+          <button id="tabLazer" class="sm tab-on">osu!lazer</button>
+          <button id="tabOTD" class="sm">OTD JSON</button>
+        </div>
+        <button id="btnCopyOut" class="sm">Copy</button>
+      </div>
+      <pre id="outBox"></pre>
     </div>
   </div>
 </div>
@@ -216,9 +234,7 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (!saved) return;
       for (const id of FIELD_IDS) {
-        if (saved[id] !== undefined && saved[id] !== "") {
-          document.getElementById(id).value = saved[id];
-        }
+        if (saved[id] !== undefined && saved[id] !== "") document.getElementById(id).value = saved[id];
       }
     } catch {}
   }
@@ -282,41 +298,96 @@
     return null;
   }
 
+  function median(arr) {
+    if (!arr.length) return 0;
+    const s = Array.from(arr).sort((a, b) => a - b);
+    const m = s.length >>> 1;
+    return (s.length & 1) ? s[m] : 0.5 * (s[m - 1] + s[m]);
+  }
+
+  function trimmedMean(arr, frac = 0.1) {
+    if (!arr.length) return 0;
+    const s = Array.from(arr).sort((a, b) => a - b);
+    const k = Math.floor(s.length * frac);
+    const lo = (s.length - 2 * k >= 1) ? k : 0;
+    const hi = (s.length - 2 * k >= 1) ? s.length - k : s.length;
+    let sum = 0;
+    for (let i = lo; i < hi; i++) sum += s[i];
+    return sum / (hi - lo);
+  }
+
   function polarDecompose(a, b, c, d) {
     const theta = Math.atan2(c - b, a + d);
     const ct = Math.cos(theta), st = Math.sin(theta);
     return { sx: ct * a + st * c, sy: -st * b + ct * d, rotDeg: theta * 180 / Math.PI };
   }
 
-  function bootstrapPolar(samples, nBoot = 1000) {
+  // Robust MM-style IRLS (4 Huber steps -> 3 Tukey biweight steps, c = 4.685 * MAD)
+  function solveRobustWeights(samples) {
     const n = samples.length;
-    if (n < 10) return { n, sx: 1, sy: 1, rotDeg: 0, sxCI: [1,1], syCI: [1,1], rotCI: [0,0] };
-    const fitOnce = (idxs) => {
-      let sxx=0, sxy=0, syy=0, tx0=0, ty0=0, tx1=0, ty1=0;
-      for (let i = 0; i < idxs.length; i++) {
-        const s = samples[idxs[i]], x0 = s.dpx, x1 = s.dpy, y0 = s.exSet, y1 = s.eySet;
-        sxx += x0*x0; sxy += x0*x1; syy += x1*x1;
-        tx0 += x0*y0; ty0 += x1*y0; tx1 += x0*y1; ty1 += x1*y1;
+    const w = new Float64Array(n).fill(1);
+    const res = new Float64Array(n);
+    let b00 = 0, b01 = 0, b10 = 0, b11 = 0;
+    for (let step = 0; step < 7; step++) {
+      let sxx = 0, sxy = 0, syy = 0, tx0 = 0, ty0 = 0, tx1 = 0, ty1 = 0;
+      for (let i = 0; i < n; i++) {
+        const wi = w[i]; if (wi <= 0) continue;
+        const s = samples[i], x0 = s.dpx, x1 = s.dpy, y0 = s.exSet, y1 = s.eySet;
+        sxx += wi*x0*x0; sxy += wi*x0*x1; syy += wi*x1*x1;
+        tx0 += wi*x0*y0; ty0 += wi*x1*y0; tx1 += wi*x0*y1; ty1 += wi*x1*y1;
       }
       const det = sxx*syy - sxy*sxy;
-      if (Math.abs(det) < 1e-12) return null;
+      if (Math.abs(det) < 1e-12) break;
       const inv = 1 / det, ixx = syy*inv, ixy = -sxy*inv, iyy = sxx*inv;
-      return polarDecompose(1 + ixx*tx0 + ixy*ty0, ixy*tx0 + iyy*ty0, ixx*tx1 + ixy*ty1, 1 + ixy*tx1 + iyy*ty1);
-    };
-    const pt = fitOnce(Array.from({ length: n }, (_, i) => i)) || { sx: 1, sy: 1, rotDeg: 0 };
+      b00 = ixx*tx0 + ixy*ty0; b01 = ixy*tx0 + iyy*ty0;
+      b10 = ixx*tx1 + ixy*ty1; b11 = ixy*tx1 + iyy*ty1;
+      for (let i = 0; i < n; i++) {
+        const s = samples[i];
+        res[i] = Math.hypot(s.exSet - (b00*s.dpx + b01*s.dpy), s.eySet - (b10*s.dpx + b11*s.dpy));
+      }
+      const sigma = Math.max(1.4826 * median(res), 1.0);
+      if (step < 4) {
+        const c = 1.345 * sigma;
+        for (let i = 0; i < n; i++) w[i] = res[i] <= c ? 1.0 : c / res[i];
+      } else {
+        const c = 4.685 * sigma;
+        for (let i = 0; i < n; i++) {
+          if (res[i] < c) { const u = res[i] / c; const t = 1 - u*u; w[i] = t*t; }
+          else w[i] = 0;
+        }
+      }
+    }
+    let outliers = 0;
+    for (let i = 0; i < n; i++) if (w[i] < 0.1) outliers++;
+    return { pt: polarDecompose(1 + b00, b01, b10, 1 + b11), w, outliers };
+  }
+
+  function bootstrapPolar(samples, nBoot = 1000) {
+    const n = samples.length;
+    if (n < 10) return { n, outliers: 0, sx: 1, sy: 1, rotDeg: 0, sxCI: [1,1], syCI: [1,1], rotCI: [0,0] };
+    const { pt, w, outliers } = solveRobustWeights(samples);
     const bsx = [], bsy = [], bth = [];
     let seed = 42;
     const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
-    const bootIdx = new Int32Array(n);
     for (let b = 0; b < nBoot; b++) {
-      for (let i = 0; i < n; i++) bootIdx[i] = Math.floor(rand() * n);
-      const r = fitOnce(bootIdx);
-      if (r) { bsx.push(r.sx); bsy.push(r.sy); bth.push(r.rotDeg); }
+      let sxx = 0, sxy = 0, syy = 0, tx0 = 0, ty0 = 0, tx1 = 0, ty1 = 0;
+      for (let i = 0; i < n; i++) {
+        const idx = Math.floor(rand() * n), wi = w[idx];
+        if (wi <= 0) continue;
+        const s = samples[idx], x0 = s.dpx, x1 = s.dpy, y0 = s.exSet, y1 = s.eySet;
+        sxx += wi*x0*x0; sxy += wi*x0*x1; syy += wi*x1*x1;
+        tx0 += wi*x0*y0; ty0 += wi*x1*y0; tx1 += wi*x0*y1; ty1 += wi*x1*y1;
+      }
+      const det = sxx*syy - sxy*sxy;
+      if (Math.abs(det) < 1e-12) continue;
+      const inv = 1 / det, ixx = syy*inv, ixy = -sxy*inv, iyy = sxx*inv;
+      const r = polarDecompose(1 + ixx*tx0 + ixy*ty0, ixy*tx0 + iyy*ty0, ixx*tx1 + ixy*ty1, 1 + ixy*tx1 + iyy*ty1);
+      bsx.push(r.sx); bsy.push(r.sy); bth.push(r.rotDeg);
     }
     bsx.sort((a,b)=>a-b); bsy.sort((a,b)=>a-b); bth.sort((a,b)=>a-b);
     const pct = (arr, p) => arr[Math.max(0, Math.min(arr.length - 1, Math.round(p * (arr.length - 1))))] || 0;
     return {
-      n, sx: pt.sx, sy: pt.sy, rotDeg: pt.rotDeg,
+      n, outliers, sx: pt.sx, sy: pt.sy, rotDeg: pt.rotDeg,
       sxCI: [pct(bsx, 0.025), pct(bsx, 0.975)],
       syCI: [pct(bsy, 0.025), pct(bsy, 0.975)],
       rotCI: [pct(bth, 0.025), pct(bth, 0.975)],
@@ -424,7 +495,7 @@
       prevK = cur;
     }
     const used = new Set(), hits = new Map();
-    let missIncluded = 0;
+    let missIncluded = 0, hitCount = 0;
     for (let idx = 0; idx < bm.objs.length; idx++) {
       const [ot, ox, oyRaw, otype] = bm.objs[idx];
       if (ot > lastFrameT) break;
@@ -438,7 +509,8 @@
         if (Math.hypot(px - ox, py - oy) <= radius + 0.5) {
           used.add(pi);
           const [sx, sy] = extractSettlingPoint(frames, speeds, fi, pt, ox, oy, radius, 45, 1.35);
-          hits.set(idx, { ot, ox, oy, otype, sx, sy });
+          hits.set(idx, { ot, ox, oy, otype, sx, sy, missed: false });
+          hitCount++;
           matched = true;
           break;
         }
@@ -456,7 +528,7 @@
         if (bestD <= 2.5 * radius) {
           const [tc] = frames[bestI];
           const [sx, sy] = extractSettlingPoint(frames, speeds, bestI, tc, ox, oy, radius, 35, 2.5);
-          hits.set(idx, { ot, ox, oy, otype, sx, sy });
+          hits.set(idx, { ot, ox, oy, otype, sx, sy, missed: true });
           missIncluded++;
         }
       }
@@ -470,18 +542,20 @@
       if (jd < minJumpPx || dtObj < minDtMs || dtObj > 650) continue;
       const ux = dpx / jd, uy = dpy / jd;
       const exSet = h.sx - h.ox, eySet = h.sy - h.oy;
-      samples.push({ ox: h.ox, oy: h.oy, dpx, dpy, exSet, eySet, projSet: exSet*ux + eySet*uy });
+      samples.push({ ox: h.ox, oy: h.oy, dpx, dpy, exSet, eySet, projSet: exSet*ux + eySet*uy, missed: h.missed });
     }
-    return { samples, missIncluded };
+    const missPct = (hitCount + missIncluded) > 0 ? (missIncluded / (hitCount + missIncluded)) * 100 : 0;
+    return { samples, missIncluded, missPct };
   }
 
   let storedOsrs = new Map();
   let storedOsus = new Map();
+  let analyzedReplays = []; // { key, label, samples, missIncluded, missPct, status, enabled }
   let cachedFit = null;
   let lastRec = null;
+  let outMode = "lazer";
 
   function fitSamples(samples, replayCount) {
-    const mean = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0;
     const fitSettle = bootstrapPolar(samples, 1000);
     const quads = {};
     for (const [qn, fn] of [
@@ -493,16 +567,38 @@
       const sub = samples.filter(fn);
       quads[qn] = {
         n: sub.length,
-        mean_ex: mean(sub.map(s => s.exSet)),
-        mean_ey: mean(sub.map(s => s.eySet)),
-        proj: mean(sub.map(s => s.projSet)),
+        mean_ex: trimmedMean(sub.map(s => s.exSet)),
+        mean_ey: trimmedMean(sub.map(s => s.eySet)),
+        proj: trimmedMean(sub.map(s => s.projSet)),
       };
     }
     return {
       replayCount, fitSettle, quads,
-      biasXpx: mean(samples.map(s => s.exSet)),
-      biasYpx: mean(samples.map(s => s.eySet)),
+      biasXpx: trimmedMean(samples.map(s => s.exSet)),
+      biasYpx: trimmedMean(samples.map(s => s.eySet)),
     };
+  }
+
+  function updateOutBox() {
+    if (!lastRec) return;
+    const pre = document.getElementById("outBox");
+    if (outMode === "lazer") {
+      pre.textContent = [
+        `Width    : ${lastRec.w.toFixed(2)} mm`,
+        `Height   : ${lastRec.h.toFixed(2)} mm`,
+        `X Offset : ${lastRec.xOff.toFixed(2)} mm`,
+        `Y Offset : ${lastRec.yOff.toFixed(2)} mm`,
+        `Rotation : ${lastRec.rotInt}°`,
+      ].join("\n");
+    } else {
+      pre.textContent = JSON.stringify({
+        Tablet: {
+          Width: +lastRec.w.toFixed(2), Height: +lastRec.h.toFixed(2),
+          Position: { X: +lastRec.xOff.toFixed(2), Y: +lastRec.yOff.toFixed(2) },
+          Rotation: +lastRec.rot.toFixed(2),
+        },
+      }, null, 2);
+    }
   }
 
   function renderFromCachedFit() {
@@ -531,6 +627,7 @@
       cur: { w, h, rot, xOff, yOff },
       rec: lastRec,
     });
+    updateOutBox();
   }
 
   function drawCard(res) {
@@ -628,29 +725,43 @@
     ctx.fillStyle = "#6c647a"; ctx.font = "12px ui-monospace, monospace";
     ctx.fillText(`sx ${fs.sx.toFixed(4)} [${fs.sxCI[0].toFixed(4)}, ${fs.sxCI[1].toFixed(4)}]`, 630, 494);
     ctx.fillText(`sy ${fs.sy.toFixed(4)} [${fs.syCI[0].toFixed(4)}, ${fs.syCI[1].toFixed(4)}]`, 630, 514);
-
-    document.getElementById("otdOut").textContent = JSON.stringify({
-      Tablet: {
-        Width: +res.rec.w.toFixed(2), Height: +res.rec.h.toFixed(2),
-        Position: { X: +res.rec.xOff.toFixed(2), Y: +res.rec.yOff.toFixed(2) },
-        Rotation: +res.rec.rot.toFixed(2),
-      },
-    }, null, 2);
   }
 
   const setStatus = (m) => { document.getElementById("status").textContent = m; };
   const setBadge = (m) => { document.getElementById("modeBadge").textContent = m; };
   const tick = () => new Promise(r => setTimeout(r, 0));
 
-  function renderReplayList(rows) {
+  function refitEnabledReplays() {
     const ul = document.getElementById("replayList");
     ul.innerHTML = "";
-    for (const r of rows) {
+    const samples = [];
+    let matched = 0, totalMiss = 0;
+
+    for (const r of analyzedReplays) {
       const li = document.createElement("li");
-      const t = document.createElement("span"); t.className = "title"; t.textContent = r.label; t.title = r.label;
-      const m = document.createElement("span"); m.className = `meta ${r.cls || ""}`; m.textContent = r.meta;
-      li.append(t, m); ul.append(li);
+      if (!r.enabled) li.classList.add("off");
+      const t = document.createElement("span"); t.className = "title"; t.textContent = r.label; t.title = `${r.label} (click to toggle)`;
+      const m = document.createElement("span");
+      m.className = `meta ${r.cls}`;
+      m.textContent = r.meta;
+      li.append(t, m);
+      if (r.samples.length >= 20) {
+        li.onclick = () => { r.enabled = !r.enabled; refitEnabledReplays(); };
+        if (r.enabled) { samples.push(...r.samples); matched++; totalMiss += r.missIncluded; }
+      }
+      ul.append(li);
     }
+
+    if (samples.length < 30) {
+      setStatus(`Active: ${matched} replay(s), ${samples.length} snap-jumps (need 30+).`);
+      return;
+    }
+    cachedFit = fitSamples(samples, matched);
+    setBadge("your replays");
+    renderFromCachedFit();
+    const out = cachedFit.fitSettle.outliers;
+    const tip = (matched < 3 || samples.length < 300) ? "\nTip: drop 3–8 replays across different maps to narrow the 95% CI." : "";
+    setStatus(`Analyzed ${matched} replay(s), ${samples.length} jumps (${totalMiss} misses, ${out} outliers downweighted).${tip}`);
   }
 
   async function handleFiles(fileList) {
@@ -679,7 +790,8 @@
       const head = new Uint8Array(await f.slice(0, 44).arrayBuffer());
       if (head.length >= 40 && head[0] === 0 && head[5] === 0x0b && head[6] === 32) {
         const bmMd5 = td.decode(head.subarray(7, 39)).toLowerCase();
-        storedOsrs.set(`${f.name}:${f.size}:${f.lastModified}`, { file: f, md5: bmMd5, mtime: f.lastModified });
+        const key = `${f.name}:${f.size}:${f.lastModified}`;
+        storedOsrs.set(key, { key, file: f, md5: bmMd5, mtime: f.lastModified });
       } else if (head.length >= 15 && td.decode(head.subarray(0, 15)) === "osu file format") {
         osuCandidates.push(f);
       }
@@ -688,7 +800,6 @@
     const sortedOsrs = Array.from(storedOsrs.values()).sort((a, b) => b.mtime - a.mtime).slice(0, 12);
     const needed = new Set(sortedOsrs.map(o => o.md5).filter(m => !storedOsus.has(m)));
 
-    // First match any local .osu files
     for (let i = 0; i < osuCandidates.length; i++) {
       if (needed.size === 0 && sortedOsrs.length > 0) break;
       if (i % 200 === 0 && i > 0) { setStatus(`Matching local .osu (${i}/${osuCandidates.length})...`); await tick(); }
@@ -700,7 +811,6 @@
       }
     }
 
-    // Auto-fetch missing beatmaps by MD5 from public CORS mirror (replay itself never leaves browser)
     if (needed.size > 0) {
       let done = 0;
       const missing = Array.from(needed);
@@ -712,40 +822,34 @@
       }
     }
 
-    const samples = [], listRows = [];
-    let matched = 0, totalMiss = 0;
+    analyzedReplays = [];
     for (const o of sortedOsrs) {
       const osuTxt = storedOsus.get(o.md5);
       if (!osuTxt) {
-        listRows.push({ label: o.file.name, meta: "no .osu", cls: "err" });
+        analyzedReplays.push({ key: o.key, label: o.file.name, samples: [], missIncluded: 0, meta: "no .osu", cls: "err", enabled: false });
         continue;
       }
       const rep = parseOSR(new Uint8Array(await o.file.arrayBuffer()));
       if (!rep) {
-        listRows.push({ label: o.file.name, meta: "bad .osr", cls: "err" });
+        analyzedReplays.push({ key: o.key, label: o.file.name, samples: [], missIncluded: 0, meta: "bad .osr", cls: "err", enabled: false });
         continue;
       }
       const bm = parseOSU(osuTxt);
-      const { samples: s, missIncluded } = extractSamples(bm, rep);
-      const lbl = bm.title || o.file.name;
-      if (s.length >= 20) {
-        samples.push(...s); matched++; totalMiss += missIncluded;
-        listRows.push({ label: lbl, meta: `${s.length}j`, cls: "ok" });
+      const { samples, missIncluded, missPct } = extractSamples(bm, rep);
+      const label = bm.title || o.file.name;
+      if (samples.length >= 20) {
+        const highMiss = missPct > 25;
+        analyzedReplays.push({
+          key: o.key, label, samples, missIncluded,
+          meta: highMiss ? `${samples.length}j · ${missPct.toFixed(0)}%m` : `${samples.length}j`,
+          cls: highMiss ? "warn" : "ok",
+          enabled: true,
+        });
       } else {
-        listRows.push({ label: lbl, meta: `${s.length}j (<20)`, cls: "" });
+        analyzedReplays.push({ key: o.key, label, samples: [], missIncluded: 0, meta: `${samples.length}j (<20)`, cls: "", enabled: false });
       }
     }
-    renderReplayList(listRows);
-
-    if (samples.length < 30) {
-      setStatus(`Loaded ${sortedOsrs.length} replay(s), only ${samples.length} snap-jumps (need 30+).`);
-      return;
-    }
-    cachedFit = fitSamples(samples, matched);
-    setBadge("your replays");
-    renderFromCachedFit();
-    const tip = (matched < 3 || samples.length < 300) ? "\nTip: drop 3–8 replays across different maps to narrow the 95% CI." : "";
-    setStatus(`Analyzed ${matched} replay(s), ${samples.length} snap-jumps (${totalMiss} aim-misses).${tip}`);
+    refitEnabledReplays();
   }
 
   function loadSample() {
@@ -761,11 +865,12 @@
       const exSet = (1.0097 * rx - dpx) + randn() * 11.8, eySet = (0.9953 * ry - dpy) + randn() * 11.1;
       samples.push({ ox, oy, dpx, dpy, exSet, eySet, projSet: exSet*ux + eySet*uy });
     }
+    analyzedReplays = [];
+    document.getElementById("replayList").innerHTML = "";
     cachedFit = fitSamples(samples, 8);
     setBadge("sample data");
-    renderReplayList([]);
     renderFromCachedFit();
-    setStatus(`Sample loaded (N=${samples.length}). Drop .osr replay(s) to analyze yours.`);
+    setStatus(`Sample loaded (N=${samples.length}). Drop 3–8 .osr replays to analyze yours.`);
   }
 
   loadSavedArea();
@@ -781,8 +886,8 @@
   document.getElementById("folderInput").onchange = e => { handleFiles(e.target.files); e.target.value = ""; };
   document.getElementById("btnSample").onclick = loadSample;
   document.getElementById("btnClear").onclick = () => {
-    storedOsrs.clear(); storedOsus.clear();
-    renderReplayList([]);
+    storedOsrs.clear(); storedOsus.clear(); analyzedReplays = [];
+    document.getElementById("replayList").innerHTML = "";
     setStatus("Cleared loaded replays.");
   };
   document.getElementById("btnApplyRec").onclick = () => {
@@ -799,13 +904,34 @@
   for (const id of FIELD_IDS) {
     document.getElementById(id).addEventListener("input", () => { saveArea(); renderFromCachedFit(); });
   }
+  document.getElementById("tabLazer").onclick = () => {
+    outMode = "lazer";
+    document.getElementById("tabLazer").classList.add("tab-on");
+    document.getElementById("tabOTD").classList.remove("tab-on");
+    updateOutBox();
+  };
+  document.getElementById("tabOTD").onclick = () => {
+    outMode = "otd";
+    document.getElementById("tabOTD").classList.add("tab-on");
+    document.getElementById("tabLazer").classList.remove("tab-on");
+    updateOutBox();
+  };
+  document.getElementById("btnCopyOut").onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById("outBox").textContent);
+    setStatus(`Copied ${outMode === "lazer" ? "osu!lazer" : "OTD JSON"} values.`);
+  };
+  document.getElementById("btnCopyImg").onclick = async () => {
+    try {
+      const blob = await new Promise(r => document.getElementById("cardCanvas").toBlob(r, "image/png"));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      setStatus("Copied report card PNG to clipboard.");
+    } catch {
+      setStatus("Clipboard image copy blocked by browser — use Download PNG.");
+    }
+  };
   document.getElementById("btnDownload").onclick = () => {
     const a = document.createElement("a"); a.download = "osu-area-fit-card.png";
     a.href = document.getElementById("cardCanvas").toDataURL("image/png"); a.click();
-  };
-  document.getElementById("btnCopyOTD").onclick = async () => {
-    await navigator.clipboard.writeText(document.getElementById("otdOut").textContent);
-    setStatus("Copied OTD JSON.");
   };
   loadSample();
 })();

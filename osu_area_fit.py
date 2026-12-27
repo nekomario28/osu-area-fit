@@ -122,20 +122,84 @@ def polar_decompose_2x2(M: Tuple[Tuple[float, float], Tuple[float, float]]) -> D
     }
 
 
+def solve_2x2_robust(
+    X: List[Tuple[float, float]],
+    E: List[Tuple[float, float]],
+) -> Tuple[Tuple[Tuple[float, float], Tuple[float, float]], List[float], int]:
+    """
+    Robust MM-style IRLS (4 Huber steps -> 3 Tukey biweight steps, c=4.685*MAD).
+    Keeps genuine near-misses at high weight while rejecting gross misreads/notelock.
+    """
+    n = len(X)
+    if n < 6:
+        return ((0.0, 0.0), (0.0, 0.0)), [1.0] * n, 0
+    w = [1.0] * n
+    B = ((0.0, 0.0), (0.0, 0.0))
+    for step in range(7):
+        sxx = sxy = syy = tx0 = ty0 = tx1 = ty1 = 0.0
+        for i in range(n):
+            wi = w[i]
+            if wi <= 0.0:
+                continue
+            x0, x1 = X[i]
+            y0, y1 = E[i]
+            sxx += wi * x0 * x0
+            sxy += wi * x0 * x1
+            syy += wi * x1 * x1
+            tx0 += wi * x0 * y0
+            ty0 += wi * x1 * y0
+            tx1 += wi * x0 * y1
+            ty1 += wi * x1 * y1
+        det = sxx * syy - sxy * sxy
+        if abs(det) < 1e-12:
+            break
+        inv_det = 1.0 / det
+        ixx, ixy, iyy = syy * inv_det, -sxy * inv_det, sxx * inv_det
+        B = (
+            (ixx * tx0 + ixy * ty0, ixy * tx0 + iyy * ty0),
+            (ixx * tx1 + ixy * ty1, ixy * tx1 + iyy * ty1),
+        )
+        res = [
+            math.hypot(
+                E[i][0] - (B[0][0] * X[i][0] + B[0][1] * X[i][1]),
+                E[i][1] - (B[1][0] * X[i][0] + B[1][1] * X[i][1]),
+            )
+            for i in range(n)
+        ]
+        sigma = max(1.4826 * statistics.median(res), 1.0)
+        if step < 4:
+            c = 1.345 * sigma
+            w = [1.0 if r <= c else c / r for r in res]
+        else:
+            c = 4.685 * sigma
+            w = [((1.0 - (r / c) ** 2) ** 2) if r < c else 0.0 for r in res]
+    outliers = sum(1 for wi in w if wi < 0.1)
+    return B, w, outliers
+
+
+def trimmed_mean(vals: List[float], frac: float = 0.1) -> float:
+    if not vals:
+        return 0.0
+    s = sorted(vals)
+    k = int(len(s) * frac)
+    core = s[k : len(s) - k] if len(s) - 2 * k >= 1 else s
+    return sum(core) / len(core)
+
+
 def bootstrap_polar(
     X: List[Tuple[float, float]],
     E: List[Tuple[float, float]],
     n_boot: int = 1000,
     seed: int = 42,
 ) -> Dict[str, object]:
-    """Fit E = B @ X, M = I + B, polar-decompose, and compute 95% bootstrap CIs."""
+    """Fit E = B @ X via robust Huber+Tukey IRLS, M = I + B, polar-decompose, and bootstrap 95% CIs."""
     n = len(X)
     if n < 10:
         return {
-            "n": n, "sx": 1.0, "sy": 1.0, "shear": 0.0, "rot_deg": 0.0,
+            "n": n, "outliers": 0, "sx": 1.0, "sy": 1.0, "shear": 0.0, "rot_deg": 0.0,
             "sx_ci": (1.0, 1.0), "sy_ci": (1.0, 1.0), "rot_ci": (0.0, 0.0),
         }
-    B = solve_2x2_ols(X, E)
+    B, w, outliers = solve_2x2_robust(X, E)
     M = ((1.0 + B[0][0], B[0][1]), (B[1][0], 1.0 + B[1][1]))
     pt = polar_decompose_2x2(M)
 
@@ -145,15 +209,18 @@ def bootstrap_polar(
         sxx = sxy = syy = tx0 = ty0 = tx1 = ty1 = 0.0
         for _k in range(n):
             idx = rng.randrange(n)
+            wi = w[idx]
+            if wi <= 0.0:
+                continue
             x0, x1 = X[idx]
             y0, y1 = E[idx]
-            sxx += x0 * x0
-            sxy += x0 * x1
-            syy += x1 * x1
-            tx0 += x0 * y0
-            ty0 += x1 * y0
-            tx1 += x0 * y1
-            ty1 += x1 * y1
+            sxx += wi * x0 * x0
+            sxy += wi * x0 * x1
+            syy += wi * x1 * x1
+            tx0 += wi * x0 * y0
+            ty0 += wi * x1 * y0
+            tx1 += wi * x0 * y1
+            ty1 += wi * x1 * y1
         det = sxx * syy - sxy * sxy
         if abs(det) < 1e-12:
             continue
@@ -180,6 +247,7 @@ def bootstrap_polar(
 
     return {
         "n": n,
+        "outliers": outliers,
         "sx": pt["sx"],
         "sy": pt["sy"],
         "shear": pt["shear"],
@@ -704,9 +772,9 @@ def run_full_analysis(
         if sub:
             quads[qname] = {
                 "n": len(sub),
-                "mean_ex": statistics.mean(s["ex_set"] for s in sub),
-                "mean_ey": statistics.mean(s["ey_set"] for s in sub),
-                "proj": statistics.mean(s["proj_set"] for s in sub),
+                "mean_ex": trimmed_mean([s["ex_set"] for s in sub]),
+                "mean_ey": trimmed_mean([s["ey_set"] for s in sub]),
+                "proj": trimmed_mean([s["proj_set"] for s in sub]),
                 "rms": math.sqrt(statistics.mean(s["ex_set"] ** 2 + s["ey_set"] ** 2 for s in sub)),
             }
 
