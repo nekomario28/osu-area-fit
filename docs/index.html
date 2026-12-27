@@ -14,6 +14,7 @@
     --muted: #8a8299;
     --pink: #ff66aa;
     --pink-dim: rgba(255, 102, 170, 0.12);
+    --mint: #66e6a3;
   }
   * { box-sizing: border-box; }
   body {
@@ -37,7 +38,7 @@
   }
   h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
   .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 0; }
-  .grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
+  .grid { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
   @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
   .panel {
     background: var(--surface);
@@ -58,13 +59,13 @@
     color: var(--muted);
   }
   .drop {
-    border: 1.5px dashed #473f57; border-radius: 6px; padding: 18px 12px;
+    border: 1.5px dashed #473f57; border-radius: 6px; padding: 20px 14px;
     text-align: center; cursor: pointer; background: var(--surface-2);
     transition: border-color 0.12s, background 0.12s;
   }
   .drop.over, .drop:hover { border-color: var(--pink); background: var(--pink-dim); }
-  .drop strong { font-size: 13px; display: block; }
-  .drop p { margin: 5px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .drop strong { font-size: 13.5px; display: block; }
+  .drop p { margin: 5px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
   .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   button {
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
@@ -73,7 +74,8 @@
   }
   button:hover { border-color: var(--pink); }
   button.primary { background: var(--pink); border-color: var(--pink); color: #141218; font-weight: 700; }
-  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  button.sm { padding: 3px 8px; font-size: 11px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
   input {
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
@@ -85,6 +87,19 @@
     font-family: ui-monospace, "JetBrains Mono", monospace; min-height: 18px;
     white-space: pre-wrap; line-height: 1.45;
   }
+  .replay-list {
+    margin: 10px 0 0; padding: 0; list-style: none;
+    max-height: 170px; overflow-y: auto;
+    font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 11px;
+  }
+  .replay-list li {
+    display: flex; justify-content: space-between; gap: 8px;
+    padding: 5px 0; border-top: 1px solid #25212f; color: #cfc9db;
+  }
+  .replay-list .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .replay-list .meta { color: var(--muted); flex-shrink: 0; }
+  .replay-list .ok { color: var(--mint); }
+  .replay-list .err { color: var(--pink); }
   canvas {
     width: 100%; height: auto; border-radius: 6px;
     border: 1px solid var(--border); display: block; background: var(--bg);
@@ -107,7 +122,7 @@
       <div class="logo-ring" aria-hidden="true"></div>
       <div>
         <h1>osu-area-fit</h1>
-        <p class="sub">Unconstrained tablet area, rotation &amp; offset solver from .osr + .osu replays (100% local)</p>
+        <p class="sub">Drop .osr replays — beatmaps auto-fetched by MD5, replays stay in your browser</p>
       </div>
     </div>
     <div class="btn-row" style="margin:0">
@@ -120,33 +135,35 @@
   <div class="grid">
     <div class="panel">
       <div class="panel-head">
-        <h2>1. Replays &amp; Beatmaps</h2>
-        <button id="btnClear" style="padding:3px 8px;font-size:11px">Clear</button>
+        <h2>1. Replays (.osr)</h2>
+        <button id="btnClear" class="sm">Clear</button>
       </div>
       <div class="drop" id="dropZone">
-        <strong>Drop .osr + .osu (+ OTD settings.json)</strong>
-        <p>You can drop files in batches — nothing leaves your browser.</p>
+        <strong>Drop .osr replay(s) here</strong>
+        <p>Beatmaps (.osu) are fetched automatically via mirror.<br />Optional: drop local .osu for unranked maps.</p>
       </div>
       <div class="btn-row">
-        <button id="btnFiles">Pick Files</button>
+        <button id="btnFiles">Pick .osr Files</button>
         <button id="btnFolder">Pick osu!lazer/files</button>
       </div>
       <input id="fileInput" type="file" multiple hidden />
       <input id="folderInput" type="file" webkitdirectory directory multiple hidden />
+      <div class="status" id="status">Ready.</div>
+      <ul class="replay-list" id="replayList"></ul>
 
       <div class="panel-head" style="margin-top:20px">
         <h2>2. Current Area</h2>
-        <span class="badge">live update</span>
+        <button id="btnApplyRec" class="sm" title="Save recommended area as current">Apply rec</button>
       </div>
       <div class="fields">
         <label>Width (mm)<input id="inW" type="number" step="0.01" value="60.00" /></label>
         <label>Height (mm)<input id="inH" type="number" step="0.01" value="33.75" /></label>
-        <label>Rotation (°)<input id="inRot" type="number" step="1" value="0" /></label>
-        <label>Monitor<input id="inScreen" type="text" value="1920x1080" /></label>
         <label>X Offset (mm)<input id="inX" type="number" step="0.01" value="0.00" /></label>
         <label>Y Offset (mm)<input id="inY" type="number" step="0.01" value="0.00" /></label>
+        <label>Rotation (°)<input id="inRot" type="number" step="1" value="0" /></label>
+        <label>Monitor<input id="inScreen" type="text" value="1920x1080" /></label>
       </div>
-      <div class="status" id="status">Ready.</div>
+      <p class="hint" style="margin-top:8px">Saved locally in browser storage.</p>
     </div>
 
     <div class="panel">
@@ -166,7 +183,29 @@
 (() => {
   "use strict";
 
+  const STORAGE_KEY = "osu-area-fit:area-v1";
+  const FIELD_IDS = ["inW", "inH", "inX", "inY", "inRot", "inScreen"];
   const SKIP_EXT = /\.(png|jpe?g|webp|gif|mp3|ogg|wav|mp4|avi|flv|osb|db|ini|dll|exe|so|bin|txt|log)$/i;
+
+  function loadSavedArea() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (!saved) return;
+      for (const id of FIELD_IDS) {
+        if (saved[id] !== undefined && saved[id] !== "") {
+          document.getElementById(id).value = saved[id];
+        }
+      }
+    } catch {}
+  }
+
+  function saveArea() {
+    try {
+      const obj = {};
+      for (const id of FIELD_IDS) obj[id] = document.getElementById(id).value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+    } catch {}
+  }
 
   function md5(bytes) {
     const r = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
@@ -197,6 +236,26 @@
     }
     const hex = (n) => [0,8,16,24].map(s => ((n >>> s) & 255).toString(16).padStart(2, "0")).join("");
     return hex(h0) + hex(h1) + hex(h2) + hex(h3);
+  }
+
+  async function fetchBeatmapByMd5(hash) {
+    const mirrors = [
+      { info: `https://catboy.best/api/v2/md5/${hash}`, osu: (id) => `https://catboy.best/osu/${id}` },
+      { info: `https://osu.direct/api/v2/md5/${hash}`, osu: (id) => `https://osu.direct/api/osu/${id}` },
+    ];
+    for (const m of mirrors) {
+      try {
+        const r = await fetch(m.info);
+        if (!r.ok) continue;
+        const meta = await r.json();
+        if (!meta?.id) continue;
+        const r2 = await fetch(m.osu(meta.id));
+        if (!r2.ok) continue;
+        const txt = await r2.text();
+        if (txt.includes("[HitObjects]")) return txt;
+      } catch {}
+    }
+    return null;
   }
 
   function polarDecompose(a, b, c, d) {
@@ -268,11 +327,14 @@
   }
 
   function parseOSU(text) {
-    let cs = 5, od = 5, sec = ""; const objs = [];
+    let cs = 5, od = 5, title = "", version = "", sec = ""; const objs = [];
     for (const rawLine of text.split(/\r?\n/)) {
       const s = rawLine.trim(); if (!s || s.startsWith("//")) continue;
       if (s.startsWith("[") && s.endsWith("]")) { sec = s.slice(1, -1); continue; }
-      if (sec === "Difficulty" && s.includes(":")) {
+      if (sec === "Metadata" && s.includes(":")) {
+        const idx = s.indexOf(":"); const k = s.slice(0, idx).trim(), v = s.slice(idx + 1).trim();
+        if (k === "Title") title = v; else if (k === "Version") version = v;
+      } else if (sec === "Difficulty" && s.includes(":")) {
         const [k, v] = s.split(":");
         if (k === "CircleSize") cs = parseFloat(v); else if (k === "OverallDifficulty") od = parseFloat(v);
       } else if (sec === "HitObjects") {
@@ -284,7 +346,7 @@
         }
       }
     }
-    return { cs, od, objs };
+    return { cs, od, title: title ? `${title} [${version}]` : version, objs };
   }
 
   function findFrameIndex(frames, targetT) {
@@ -389,10 +451,10 @@
     return { samples, missIncluded };
   }
 
-  // Cumulative session state so users can drop .osr and .osu separately
-  let storedOsrs = new Map(); // key: name+size+mtime -> { file, md5, mtime }
-  let storedOsus = new Map(); // key: md5 -> text
+  let storedOsrs = new Map();
+  let storedOsus = new Map();
   let cachedFit = null;
+  let lastRec = null;
 
   function fitSamples(samples, replayCount) {
     const mean = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0;
@@ -439,10 +501,11 @@
     const recRot = ((rot + fitSettle.rotDeg) % 360 + 360) % 360;
     const recRotInt = ((Math.round(recRot) % 360) + 360) % 360;
 
+    lastRec = { w: recW, h: recH, rot: recRot, rotInt: recRotInt, xOff: recXOff, yOff: recYOff };
     drawCard({
       replayCount, fitSettle, quads,
       cur: { w, h, rot, xOff, yOff },
-      rec: { w: recW, h: recH, rot: recRot, rotInt: recRotInt, xOff: recXOff, yOff: recYOff },
+      rec: lastRec,
     });
   }
 
@@ -454,7 +517,6 @@
     ctx.fillStyle = "#141218";
     ctx.fillRect(0, 0, 1080, 560);
 
-    // Header
     ctx.strokeStyle = "#ff66aa"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(68, 54, 10, 0, Math.PI * 2); ctx.stroke();
 
@@ -465,7 +527,6 @@
     ctx.fillText(`${res.replayCount} replays · N=${res.fitSettle.n}`, 1024, 60);
     ctx.textAlign = "left";
 
-    // Playfield
     const pfX = 56, pfY = 108, pfW = 512, pfH = 384;
     ctx.strokeStyle = "#23202a"; ctx.lineWidth = 1;
     for (let gx = 128; gx < 512; gx += 128) {
@@ -511,7 +572,6 @@
       ctx.textAlign = "left";
     }
 
-    // Right: 4 essential values
     const dw = res.rec.w - res.cur.w, dh = res.rec.h - res.cur.h, fs = res.fitSettle;
     ctx.fillStyle = "#8a8299"; ctx.font = "13px Torus, Inter, system-ui, sans-serif";
     ctx.fillText("Width", 630, 160);
@@ -558,13 +618,23 @@
   const setBadge = (m) => { document.getElementById("modeBadge").textContent = m; };
   const tick = () => new Promise(r => setTimeout(r, 0));
 
+  function renderReplayList(rows) {
+    const ul = document.getElementById("replayList");
+    ul.innerHTML = "";
+    for (const r of rows) {
+      const li = document.createElement("li");
+      const t = document.createElement("span"); t.className = "title"; t.textContent = r.label; t.title = r.label;
+      const m = document.createElement("span"); m.className = `meta ${r.cls || ""}`; m.textContent = r.meta;
+      li.append(t, m); ul.append(li);
+    }
+  }
+
   async function handleFiles(fileList) {
     const files = Array.from(fileList);
     setStatus(`Scanning ${files.length} file(s)...`);
     const osuCandidates = [];
     const td = new TextDecoder("ascii");
 
-    // Pass 1: find .osr replays & OTD settings.json first (skip media extensions)
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       if (i % 500 === 0 && i > 0) { setStatus(`Scanning headers (${i}/${files.length})...`); await tick(); }
@@ -576,6 +646,7 @@
             document.getElementById("inH").value = t.Height;
             document.getElementById("inRot").value = t.Rotation || 0;
             if (t.Position) { document.getElementById("inX").value = t.Position.X || 0; document.getElementById("inY").value = t.Position.Y || 0; }
+            saveArea();
           }
         } catch {}
         continue;
@@ -590,13 +661,13 @@
       }
     }
 
-    // Select up to 12 most recent replays & only hash .osu files needed to match them
     const sortedOsrs = Array.from(storedOsrs.values()).sort((a, b) => b.mtime - a.mtime).slice(0, 12);
     const needed = new Set(sortedOsrs.map(o => o.md5).filter(m => !storedOsus.has(m)));
 
+    // First match any local .osu files
     for (let i = 0; i < osuCandidates.length; i++) {
       if (needed.size === 0 && sortedOsrs.length > 0) break;
-      if (i % 200 === 0 && i > 0) { setStatus(`Matching beatmaps (${i}/${osuCandidates.length})...`); await tick(); }
+      if (i % 200 === 0 && i > 0) { setStatus(`Matching local .osu (${i}/${osuCandidates.length})...`); await tick(); }
       const u8 = new Uint8Array(await osuCandidates[i].arrayBuffer());
       const h = md5(u8);
       if (sortedOsrs.length === 0 || needed.has(h)) {
@@ -605,24 +676,51 @@
       }
     }
 
-    const samples = []; let matched = 0, totalMiss = 0;
-    for (const o of sortedOsrs) {
-      const osuTxt = storedOsus.get(o.md5);
-      if (!osuTxt) continue;
-      const rep = parseOSR(new Uint8Array(await o.file.arrayBuffer()));
-      if (!rep) continue;
-      const { samples: s, missIncluded } = extractSamples(parseOSU(osuTxt), rep);
-      if (s.length >= 20) { samples.push(...s); matched++; totalMiss += missIncluded; }
+    // Auto-fetch missing beatmaps by MD5 from public CORS mirror (replay itself never leaves browser)
+    if (needed.size > 0) {
+      let done = 0;
+      const missing = Array.from(needed);
+      for (const hash of missing) {
+        done++;
+        setStatus(`Fetching beatmap ${done}/${missing.length} by MD5...`);
+        const txt = await fetchBeatmapByMd5(hash);
+        if (txt) storedOsus.set(hash, txt);
+      }
     }
 
+    const samples = [], listRows = [];
+    let matched = 0, totalMiss = 0;
+    for (const o of sortedOsrs) {
+      const osuTxt = storedOsus.get(o.md5);
+      if (!osuTxt) {
+        listRows.push({ label: o.file.name, meta: "no .osu", cls: "err" });
+        continue;
+      }
+      const rep = parseOSR(new Uint8Array(await o.file.arrayBuffer()));
+      if (!rep) {
+        listRows.push({ label: o.file.name, meta: "bad .osr", cls: "err" });
+        continue;
+      }
+      const bm = parseOSU(osuTxt);
+      const { samples: s, missIncluded } = extractSamples(bm, rep);
+      const lbl = bm.title || o.file.name;
+      if (s.length >= 20) {
+        samples.push(...s); matched++; totalMiss += missIncluded;
+        listRows.push({ label: lbl, meta: `${s.length}j`, cls: "ok" });
+      } else {
+        listRows.push({ label: lbl, meta: `${s.length}j (<20)`, cls: "" });
+      }
+    }
+    renderReplayList(listRows);
+
     if (samples.length < 30) {
-      setStatus(`Loaded ${storedOsrs.size} .osr / ${storedOsus.size} .osu — need matching .osr + .osu pairs (${samples.length} jumps so far).`);
+      setStatus(`Loaded ${sortedOsrs.length} replay(s), only ${samples.length} snap-jumps (need 30+).`);
       return;
     }
     cachedFit = fitSamples(samples, matched);
     setBadge("your replays");
     renderFromCachedFit();
-    setStatus(`Matched ${matched} replay(s), ${samples.length} snap-jumps (${totalMiss} aim-misses included).`);
+    setStatus(`Analyzed ${matched} replay(s), ${samples.length} snap-jumps (${totalMiss} aim-misses).`);
   }
 
   function loadSample() {
@@ -640,9 +738,12 @@
     }
     cachedFit = fitSamples(samples, 8);
     setBadge("sample data");
+    renderReplayList([]);
     renderFromCachedFit();
-    setStatus(`Sample loaded (8 replays, N=${samples.length}). Drop .osr + .osu to analyze yours.`);
+    setStatus(`Sample loaded (N=${samples.length}). Drop .osr replay(s) to analyze yours.`);
   }
+
+  loadSavedArea();
 
   const dz = document.getElementById("dropZone");
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); });
@@ -656,10 +757,22 @@
   document.getElementById("btnSample").onclick = loadSample;
   document.getElementById("btnClear").onclick = () => {
     storedOsrs.clear(); storedOsus.clear();
-    setStatus("Cleared loaded files.");
+    renderReplayList([]);
+    setStatus("Cleared loaded replays.");
   };
-  for (const id of ["inW", "inH", "inRot", "inScreen", "inX", "inY"]) {
-    document.getElementById(id).addEventListener("input", renderFromCachedFit);
+  document.getElementById("btnApplyRec").onclick = () => {
+    if (!lastRec) return;
+    document.getElementById("inW").value = lastRec.w.toFixed(2);
+    document.getElementById("inH").value = lastRec.h.toFixed(2);
+    document.getElementById("inX").value = lastRec.xOff.toFixed(2);
+    document.getElementById("inY").value = lastRec.yOff.toFixed(2);
+    document.getElementById("inRot").value = lastRec.rotInt;
+    saveArea();
+    renderFromCachedFit();
+    setStatus("Applied & saved recommended area.");
+  };
+  for (const id of FIELD_IDS) {
+    document.getElementById(id).addEventListener("input", () => { saveArea(); renderFromCachedFit(); });
   }
   document.getElementById("btnDownload").onclick = () => {
     const a = document.createElement("a"); a.download = "osu-area-fit-card.png";

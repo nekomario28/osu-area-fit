@@ -50,10 +50,10 @@ python3 osu_area_fit.py \
 
 ## Browser Web App (GitHub Pages)
 
-Open `docs/index.html` locally or enable GitHub Pages on `/docs`:
+Try it at [https://nekomario28.github.io/osu-area-fit/](https://nekomario28.github.io/osu-area-fit/) (or open `docs/index.html` locally):
 
-1. Drag & drop `.osr` + `.osu` files (or pick your `osu!lazer/files` folder + optional `OpenTabletDriver settings.json`).
-2. Everything runs 100% locally in your browser via `docs/lzma.js`.
+1. Drop one or more `.osr` replay files — beatmaps (`.osu`) are automatically fetched by MD5 via public mirror (`catboy.best` / `osu.direct`), while replay parsing stays 100% in your browser.
+2. Enter your current tablet area once — it is automatically saved in `localStorage` for next time.
 3. Click **Download PNG** or **Copy OTD JSON**.
 
 ## License
