@@ -469,11 +469,28 @@
     return [sx, sy];
   }
 
+  function formatMods(mods) {
+    let s = "";
+    if (mods & 2) s += "EZ";
+    if (mods & 8) s += "HD";
+    if (mods & 16) s += "HR";
+    if (mods & 512) s += "NC";
+    else if (mods & 64) s += "DT";
+    if (mods & 256) s += "HT";
+    if (mods & 1024) s += "FL";
+    return s;
+  }
+
   function extractSamples(bm, rep, minJumpPx = 60, minDtMs = 130) {
     const hr = Boolean(rep.mods & 16), ez = Boolean(rep.mods & 2);
+    const rate = (rep.mods & 64) ? 1.5 : ((rep.mods & 256) ? 0.75 : 1.0);
     const cs = hr ? Math.min(10, bm.cs * 1.3) : (ez ? bm.cs * 0.5 : bm.cs);
     const od = hr ? Math.min(10, bm.od * 1.4) : (ez ? bm.od * 0.5 : bm.od);
     const radius = 54.4 - 4.48 * cs, w50 = 200 - 10 * od;
+    const hitWinBm = Math.round(45 * rate);
+    const missWinBm = Math.round(65 * rate);
+    const missSettleBm = Math.round(35 * rate);
+    const minDtBm = minDtMs * rate, maxDtBm = 650 * rate;
     const frames = rep.frames, n = frames.length;
     const lastFrameT = frames[n - 1][0];
     const rawV = new Float32Array(n), speeds = new Float32Array(n);
@@ -508,7 +525,7 @@
         if (pt > ot + w50) break;
         if (Math.hypot(px - ox, py - oy) <= radius + 0.5) {
           used.add(pi);
-          const [sx, sy] = extractSettlingPoint(frames, speeds, fi, pt, ox, oy, radius, 45, 1.35);
+          const [sx, sy] = extractSettlingPoint(frames, speeds, fi, pt, ox, oy, radius, hitWinBm, 1.35);
           hits.set(idx, { ot, ox, oy, otype, sx, sy, missed: false });
           hitCount++;
           matched = true;
@@ -518,8 +535,8 @@
       if (!matched) {
         const fi = findFrameIndex(frames, ot);
         let lo = fi, hi = fi;
-        while (lo > 0 && frames[lo][0] > ot - 65) lo--;
-        while (hi < n - 1 && frames[hi][0] < ot + 65) hi++;
+        while (lo > 0 && frames[lo][0] > ot - missWinBm) lo--;
+        while (hi < n - 1 && frames[hi][0] < ot + missWinBm) hi++;
         let bestI = fi, bestD = 1e18;
         for (let i = lo; i <= hi; i++) {
           const d = Math.hypot(frames[i][1] - ox, frames[i][2] - oy);
@@ -527,7 +544,7 @@
         }
         if (bestD <= 2.5 * radius) {
           const [tc] = frames[bestI];
-          const [sx, sy] = extractSettlingPoint(frames, speeds, bestI, tc, ox, oy, radius, 35, 2.5);
+          const [sx, sy] = extractSettlingPoint(frames, speeds, bestI, tc, ox, oy, radius, missSettleBm, 2.5);
           hits.set(idx, { ot, ox, oy, otype, sx, sy, missed: true });
           missIncluded++;
         }
@@ -539,7 +556,7 @@
       if (!p || h.otype !== "circle") continue;
       const dtObj = h.ot - p.ot;
       const dpx = h.ox - p.ox, dpy = h.oy - p.oy, jd = Math.hypot(dpx, dpy);
-      if (jd < minJumpPx || dtObj < minDtMs || dtObj > 650) continue;
+      if (jd < minJumpPx || dtObj < minDtBm || dtObj > maxDtBm) continue;
       const ux = dpx / jd, uy = dpy / jd;
       const exSet = h.sx - h.ox, eySet = h.sy - h.oy;
       samples.push({ ox: h.ox, oy: h.oy, dpx, dpy, exSet, eySet, projSet: exSet*ux + eySet*uy, missed: h.missed });
@@ -580,15 +597,19 @@
   }
 
   function updateOutBox() {
-    if (!lastRec) return;
+    if (!lastRec || !cachedFit) return;
+    const fs = cachedFit.fitSettle;
+    const sigW = fs.sxCI[0] > 1.0 || fs.sxCI[1] < 1.0;
+    const sigH = fs.syCI[0] > 1.0 || fs.syCI[1] < 1.0;
+    const sigR = fs.rotCI[0] > 0.0 || fs.rotCI[1] < 0.0;
     const pre = document.getElementById("outBox");
     if (outMode === "lazer") {
       pre.textContent = [
-        `Width    : ${lastRec.w.toFixed(2)} mm`,
-        `Height   : ${lastRec.h.toFixed(2)} mm`,
+        `Width    : ${lastRec.w.toFixed(2)} mm${sigW ? "" : "  (within noise — keep current)"}`,
+        `Height   : ${lastRec.h.toFixed(2)} mm${sigH ? "" : "  (within noise — keep current)"}`,
         `X Offset : ${lastRec.xOff.toFixed(2)} mm`,
         `Y Offset : ${lastRec.yOff.toFixed(2)} mm`,
-        `Rotation : ${lastRec.rotInt}°`,
+        `Rotation : ${lastRec.rotInt}°${sigR ? "" : "  (within noise — keep current)"}`,
       ].join("\n");
     } else {
       pre.textContent = JSON.stringify({
@@ -836,12 +857,14 @@
       }
       const bm = parseOSU(osuTxt);
       const { samples, missIncluded, missPct } = extractSamples(bm, rep);
+      const modsStr = formatMods(rep.mods);
       const label = bm.title || o.file.name;
       if (samples.length >= 20) {
         const highMiss = missPct > 25;
+        const modPrefix = modsStr ? `${modsStr} · ` : "";
         analyzedReplays.push({
           key: o.key, label, samples, missIncluded,
-          meta: highMiss ? `${samples.length}j · ${missPct.toFixed(0)}%m` : `${samples.length}j`,
+          meta: highMiss ? `${modPrefix}${samples.length}j · ${missPct.toFixed(0)}%m` : `${modPrefix}${samples.length}j`,
           cls: highMiss ? "warn" : "ok",
           enabled: true,
         });

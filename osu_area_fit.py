@@ -462,6 +462,18 @@ def find_frame_index(frames: List[Tuple[int, float, float, int]], target_t: int)
     return lo
 
 
+def format_mods(mods: int) -> str:
+    tags = []
+    if mods & 2: tags.append("EZ")
+    if mods & 8: tags.append("HD")
+    if mods & 16: tags.append("HR")
+    if mods & 512: tags.append("NC")
+    elif mods & 64: tags.append("DT")
+    if mods & 256: tags.append("HT")
+    if mods & 1024: tags.append("FL")
+    return "".join(tags)
+
+
 def extract_jump_samples(
     bm: Dict,
     rep: Dict,
@@ -472,15 +484,22 @@ def extract_jump_samples(
 ) -> Tuple[List[Dict], Dict]:
     """
     Match replay taps (plus near-miss aim attempts) to beatmap objects and extract
-    pure snap-jump samples (excluding sliders and streams by default).
+    pure snap-jump samples (excluding sliders and streams by default), scaling time
+    windows by DT/HT clock rate so thresholds stay invariant in real time.
     """
     mods = rep["mods"]
     hr = bool(mods & 16)
     ez = bool(mods & 2)
+    rate = 1.5 if (mods & 64) else (0.75 if (mods & 256) else 1.0)
     cs = min(10.0, bm["cs"] * 1.3) if hr else (bm["cs"] * 0.5 if ez else bm["cs"])
     od = min(10.0, bm["od"] * 1.4) if hr else (bm["od"] * 0.5 if ez else bm["od"])
     radius = 54.4 - 4.48 * cs
     w50 = 200.0 - 10.0 * od
+    hit_win_bm = int(round(45 * rate))
+    miss_win_bm = int(round(65 * rate))
+    miss_settle_bm = int(round(35 * rate))
+    min_dt_bm = min_dt_ms * rate
+    max_dt_bm = 650.0 * rate
 
     frames = rep["frames"]
     speeds = compute_frame_speeds(frames)
@@ -516,8 +535,10 @@ def extract_jump_samples(
                 break
             if math.hypot(px - ox, py - oy) <= radius + 0.5:
                 used.add(pi)
-                sx, sy, v_min, dt_settle = extract_settling_point(frames, speeds, fi, pt, ox, oy, radius)
-                err_ms = pt - ot
+                sx, sy, v_min, dt_settle = extract_settling_point(
+                    frames, speeds, fi, pt, ox, oy, radius, half_win_ms=hit_win_bm
+                )
+                err_ms = (pt - ot) / rate
                 errs_ms.append(err_ms)
                 hits[idx] = {
                     "idx": idx, "ot": ot, "ox": ox, "oy": oy, "otype": otype,
@@ -529,12 +550,12 @@ def extract_jump_samples(
                 break
         if not matched and include_misses:
             fi = find_frame_index(frames, ot)
-            # Find closest approach within +-65ms; include only genuine aim attempts (<= 2.5*R)
+            # Find closest approach within +-65ms real time; include only genuine aim attempts (<= 2.5*R)
             lo = fi
-            while lo > 0 and frames[lo][0] > ot - 65:
+            while lo > 0 and frames[lo][0] > ot - miss_win_bm:
                 lo -= 1
             hi = fi
-            while hi < len(frames) - 1 and frames[hi][0] < ot + 65:
+            while hi < len(frames) - 1 and frames[hi][0] < ot + miss_win_bm:
                 hi += 1
             best_i = fi
             best_d = 1e18
@@ -546,7 +567,7 @@ def extract_jump_samples(
             if best_d <= 2.5 * radius:
                 t_c, cx, cy, _ = frames[best_i]
                 sx, sy, v_min, dt_settle = extract_settling_point(
-                    frames, speeds, best_i, t_c, ox, oy, radius, half_win_ms=35, max_r_mult=2.5
+                    frames, speeds, best_i, t_c, ox, oy, radius, half_win_ms=miss_settle_bm, max_r_mult=2.5
                 )
                 hits[idx] = {
                     "idx": idx, "ot": ot, "ox": ox, "oy": oy, "otype": otype,
@@ -567,7 +588,7 @@ def extract_jump_samples(
         dpx = h["ox"] - p["ox"]
         dpy = h["oy"] - p["oy"]
         jump_d = math.hypot(dpx, dpy)
-        if jump_d < min_jump_px or dt_obj < min_dt_ms or dt_obj > 650:
+        if jump_d < min_jump_px or dt_obj < min_dt_bm or dt_obj > max_dt_bm:
             continue
         ux, uy = dpx / jump_d, dpy / jump_d
         ex_tap, ey_tap = h["px"] - h["ox"], h["py"] - h["oy"]
